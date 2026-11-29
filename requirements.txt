@@ -24,3 +24,8 @@ numpy<2.0
 streamlit
 dashscope>=1.20.0
 slowapi==0.1.9
+langgraph==1.2.20
+langgraph-checkpoint==4.3.1
+langgraph-prebuilt==1.1.1
+langgraph-sdk==0.4.14
+ragas==0.1.14
