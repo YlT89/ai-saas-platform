@@ -18,8 +18,9 @@ from models.chat import ChatMessage
 from fastapi.responses import StreamingResponse
 from core.limiter import limiter
 from core.RAG.workflow import rag_graph
+from core.RAG.semantic_cache import SemanticCache
 
-
+cache = SemanticCache()
 
 kb_router = APIRouter(prefix="/kb", tags=["知识库管理"])
 
@@ -127,18 +128,40 @@ async def chat_kb(
     ).all()
     history_records.reverse()
 
+    # ⚠️ 核心净化：把 SQL 对象转成纯字典，喂给 LangGraph
+    history_data = [
+        {"role": msg.role_type, "content": msg.content}
+        for msg in history_records
+    ]
+
     # 1. 构造初始状态
     initial_state = {
         "question": req.question,
         "kb_id": kb_id,
-        "history": history_records
+        "history": history_data
     }
+
+    # ⚡ 缓存拦截：在这里查
+    cached_ans = cache.get(req.question)
+    if cached_ans:
+        # 命中缓存，直接伪造一个SSE流返回去，跳过下面所有的图执行
+        async def fake_stream():
+            yield f"data: {cached_ans}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(fake_stream(), media_type="text/event-stream")
 
     # 2. 执行图
     config = {"configurable": {"thread_id": f"user_{current_user.id}_kb_{kb_id}"}}  # 每个用户+库，独立记忆
     result = await rag_graph.ainvoke(initial_state, config=config)
 
+
     # 3. 拿结果（取图里返回的 context）
+    # 先判断质检有没有被拦截
+    if not result.get("is_relevant", False):
+        raise HTTPException(status_code=400, detail="抱歉，知识库中未找到与该问题相关的内容。")
+
+    # 没有被拦截再接着走
     context_text = result["context"]
 
     async def stream_generator():
@@ -164,6 +187,9 @@ async def chat_kb(
             yield f"data: [ERROR] {str(e)}\n\n"
         finally:
             if full_ai_response:
+                # 写缓存：把问答存入语义缓存
+                cache.set(req.question, full_ai_response)
+
                 ai_msg = ChatMessage(
                     user_id=current_user.id,
                     role_type="assistant",

@@ -12,10 +12,13 @@ from fastapi_offline import FastAPIOffline   # 下载本地Swagger页面
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from core.limiter import limiter
+from dotenv import load_dotenv
+import os
 
 # 这个只有运行的时候才会用到
 from models import User, Address, Order, ChatMessage, KB
 
+load_dotenv()
 
 # 1. 定义生命周期
 @asynccontextmanager

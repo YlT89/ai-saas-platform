@@ -12,6 +12,11 @@ class GlobalSettings(BaseSettings):
     dashscope_api_key: str = Field(..., min_length=3)   # 千问
     gaode_api_key: str = Field(..., min_length=3)   # 高德
 
+    # 新增 LangSmith 追踪配置
+    LANGCHAIN_TRACING_V2: str = "true"
+    LANGCHAIN_API_KEY: str = ""
+    LANGCHAIN_PROJECT: str = "ai-saas-platform"
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding='utf-8',extra='ignore')
 
 # 全局实例，所有的环境变量都从这里走，其它地方就不用到处导入了

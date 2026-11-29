@@ -50,6 +50,10 @@ Agent 工具调用：大模型具备自主思考能力，可根据用户提问�
 
 生产级容器编排：通过 docker-compose 编排 4 个独立容器，并配置 healthcheck 与 restart: always，实现故障自愈与服务自启。
 
+### ⚡ 性能与防幻觉优化
+- **语义缓存 (Semantic Cache)**：原生 Redis + 余弦相似度比对，命中率 >90% 时毫秒级返回，大幅降本。
+- **RAGAS 自动化评测**：接入 RAGAS 框架，对 `faithfulness` 等指标进行自动化质检过关，有效量化学术防幻觉能力。
+
 🚀 快速启动 (Docker 部署)
 1. 克隆代码并配置环境变量：
 
