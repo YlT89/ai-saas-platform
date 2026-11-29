@@ -16,11 +16,20 @@ st.title("🤖 我的专属 AI 知识库")
 # 侧边栏配置
 with st.sidebar:    # 类似于收纳箱，下面这四行就是它里面的工具
     st.header('⚙️ 系统配置')
-    kb_id = st.number_input("当前知识库ID", min_value=1, value=1)
     token = st.text_input('登录 Token', type='password', help='请在 Swagger 登录后复制 Bearer 后面的字符串')
     st.info("💡 提示：如果还没有 Token，请先去 FastAPI 的 /api/auth/login 获取。")
     st.divider()
     st.subheader('📁 上传知识库文档')
+    # 侧边栏加个模式切换
+    st.sidebar.subheader("对话模式")
+    chat_mode = st.sidebar.radio("选择模式", ["💬 通用助手 (含天气工具)", "📚 知识库 RAG"])
+
+    if chat_mode == "📚 知识库 RAG":
+        # 这里放你原来选 kb_id 的代码
+        kb_list = kb_id = st.number_input("当前知识库ID", min_value=1, value=1)
+    else:
+        kb_id = None
+
 
     # 1、文件上传组件
     uploaded_file = st.file_uploader('选择 txt / pdf 文件', type=['txt', 'pdf'])
@@ -117,7 +126,11 @@ if question := st.chat_input('请输入你想问的问题...'):   # :=（海象�
         response_placeholder = st.empty()
         full_response = ""
 
-        url = f"{API_BASE_URL}/api/kb/{kb_id}/chat"
+        if chat_mode == "📚 知识库 RAG":
+            url = f"{API_BASE_URL}/api/kb/{kb_id}/chat"
+        else:
+            url = f"{API_BASE_URL}/api/chat/ask"
+
         headers = {"Authorization": f"Bearer {token}"}
         data = {"question": question}
 

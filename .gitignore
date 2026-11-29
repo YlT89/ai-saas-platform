@@ -23,7 +23,7 @@ __pycache__/
 logs/
 
 *.pyc
-Detection/check_db.py
+tests/check_db.py
 
 *.log
 !.env.example
