@@ -3,11 +3,9 @@ services:
   redis:
     image: redis/redis-stack-server:latest
     container_name: saas-redis
-    ports:
-      - "6379:6379"
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes  # 开启 AOF 持久化，防丢数据
+    command: redis-server --appendonly yes --protected-mode no  # 开启 AOF 持久化，防丢数据；允许 Docker 内部网络无密码访问
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
