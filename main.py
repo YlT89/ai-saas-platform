@@ -40,9 +40,10 @@ app = FastAPIOffline(
     title="FastAPI + SQLModel综合项目",
     version="1.0",
     lifespan=lifespan,
-    docs_url=None,    # 关闭 /docs
-    redoc_url=None,   # 关闭 /redoc
-    openapi_url=None  # 关闭 /openapi.json
+    # 把接口文档地址反过来念、或者加长，防止别人瞎猜
+    docs_url="/my_secret_saas_docs_2026",
+    redoc_url=None,
+    openapi_url="/my_secret_openapi.json"  # 必须给字符串
 )
 
 # 文件传输国内那个CDN节点老有，BUG所以换成自己本地的
