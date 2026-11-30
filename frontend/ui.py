@@ -95,93 +95,148 @@ if st.session_state["token"] is None:
 
 # ================= 以下是登录后才会出现的主界面 =================
 # 侧边栏配置
-with st.sidebar:    # 类似于收纳箱，下面这四行就是它里面的工具
-    st.sidebar.success(f"👤 当前用户: {st.session_state.get('username')}")
-    if st.sidebar.button("退出登录"):
-        st.session_state["token"] = None
-        st.session_state["username"] = None
+# 统一提取 headers（后面全用它）
+headers = {"Authorization": f"Bearer {st.session_state['token']}"}
+
+# 拉取当前用户信息，补全 ID
+if "user_id" not in st.session_state:
+    me_res = requests.get(f"{API_BASE_URL}/api/user/me", headers=headers)
+    if me_res.status_code == 200:
+        st.session_state["user_id"] = me_res.json()["data"]["id"]
+
+current_user_id = st.session_state.get("user_id")
+
+with st.sidebar:
+    # 1. 用户信息与退出
+    st.success(f"👤 当前用户: {st.session_state.get('username')}")
+    if st.button("退出登录", use_container_width=True):
+        st.session_state.clear()
         st.rerun()
-    st.header('⚙️ 系统配置')
+
     st.divider()
-    st.subheader('📁 上传知识库文档')
-    # 侧边栏加个模式切换
-    st.sidebar.subheader("对话模式")
-    chat_mode = st.sidebar.radio("选择模式", ["💬 通用助手 (含天气工具)", "📚 知识库 RAG"])
 
+    # 2. 模式切换
+    st.subheader("🧭 对话模式")
+    chat_mode = st.radio(
+        "选择模式",
+        ["💬 通用助手", "📚 知识库 RAG"],
+        label_visibility="collapsed"
+    )
+
+    st.divider()
+
+    # 3. 知识库管理 (仅当选择 RAG 模式时展示)
     if chat_mode == "📚 知识库 RAG":
-        # 这里放你原来选 kb_id 的代码
-        kb_list = kb_id = st.number_input("当前知识库ID", min_value=1, value=1)
-    else:
-        kb_id = None
+        st.subheader("📂 知识库")
 
+        # 拉取知识库列表
+        kb_res = requests.get(f"{API_BASE_URL}/api/kb/list", headers=headers)
+        kb_list = kb_res.json() if kb_res.status_code == 200 else []
 
-    # 1、文件上传组件
-    uploaded_file = st.file_uploader('选择 txt / pdf 文件', type=['txt', 'pdf'])
+        # 映射 {名称: id}
+        kb_dict = {kb["name"]: kb["id"] for kb in kb_list}
+        current_kb_id = None
 
-    # 2、上传按钮
-    if st.button('开始上传并解析', use_container_width=True):
-        if not uploaded_file:
-            st.warning('选个文件呗伙计...')
+        if kb_dict:
+            selected_kb = st.selectbox("确定选我嘛...", list(kb_dict.keys()))
+            current_kb_id = kb_dict[selected_kb]
         else:
-            # 准备发给后端的 multipart
-            files = {'file': (uploaded_file.name, uploaded_file.getvalue(), 'application/octet-stream')}
-            headers = {"Authorization": f"Bearer {st.session_state['token']}"}
+            st.warning("还没有知识库哦~要不新建个玩玩？")
 
-            # 3、发给 FastAPI
-            with st.spinner('文件上传中...'):
-                try:
-                    res = requests.post(
-                        url = f"{API_BASE_URL}/api/kb/{kb_id}/upload",
-                        files=files,
-                        headers=headers,
-                        timeout=10
-                    )
-                    if res.status_code != 200:
-                        st.error(f"上传失败，状态码: {res.status_code}")
-                        st.write(f"后端返回类型: {type(res)}")  # 看看它到底是个啥
-                        st.stop()
-                    task_data = res.json()
-                    task_id = task_data.get('task_id')
+        # 新建知识库
+        with st.expander("➕ 新建知识库"):
+            new_kb_name = st.text_input("知识库名称", key="new_kb_name")
+            if st.button("创建", use_container_width=True):
+                if not new_kb_name.strip():
+                    st.error("渍~空军佬")
+                else:
+                    r = requests.post(f"{API_BASE_URL}/api/kb/create", json={"name": new_kb_name}, headers=headers)
+                    if r.status_code in (200, 201):
+                        st.success("创建成功！")
+                        st.rerun() # 刷新页面，下拉框立刻出现新库
+                    else:
+                        st.error(f"创建失败~~~ → {parse_error(r)}")
+
+        # 4. 文档上传
+        if current_kb_id:
+            st.divider()
+            st.subheader("📄 上传文档")
+            uploaded_file = st.file_uploader("选择文件", type=["pdf", "txt", "md", "docx"])
+
+            if st.button("开始上传解析", use_container_width=True) and uploaded_file:
+                files = {"file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
+                upload_url = f"{API_BASE_URL}/api/kb/{current_kb_id}/upload"
+
+                with st.spinner("正在撕咬你的文件..."):
+                    r = requests.post(upload_url, files=files, headers=headers)
+
+                if r.status_code == 200:
+                    task_id = r.json().get("task_id")
                     if not task_id:
-                        st.error(f"后端没返回 task_id: {task_data}")
-                        st.stop()
-                    st.success('上传成功了~ 稍等后台正在处理...')
+                        st.error("后端未返回 task_id，请检查接口")
+                    else:
+                        st.success(f"文件过去了 (Task: {task_id[:8]})")
+                        status_placeholder = st.empty()
 
-                    # 4、轮询查询进度（放进一个状态圈里）
-                    with st.status('AI 正在拼命切分和向量化...', expanded=True) as status:
-                        while True:
-                            try:
-                                # 调用时后端状态查询窗口（确保路径一致）
-                                status_res = requests.get(
-                                    url = f"{API_BASE_URL}/api/kb/{kb_id}/task/{task_id}/status",
-                                    headers=headers,
-                                    timeout=5
-                                )
-                                if status_res.status_code != 200:
-                                    status.update(label='查询状态失败', state='error')
-                                    st.error(f"查询失败: {status_res.text}")
-                                    break
-                                state = status_res.json().get('status')
-                                if state == 'SUCCESS':
-                                    st.write('弄完了，来聊天吧~')
-                                    status.update(label='解析完成', state='complete', expanded=False)
-                                    break
-                                elif state == 'FAILURE':
-                                    st.write('吆喝失败了，去看看后端日志')
-                                    status.update(label='解析失败', state='error')
-                                    break
-                                else:
-                                    # 状态是 'STARTED' 或者 'PENDING' 等，继续等
-                                    status.update(label=f'AI 正在处理中... (当前状态: {state})', state='running')
-                                    time.sleep(3)   # 间隔三秒查询一次
-                            except requests.exceptions.RequestException as req_err:
-                                    status.update(label='网络请求异常', state='error')
-                                    st.error(f'查询进度网络断开: {req_err}')
-                                    break
+                        # 轮询状态
+                        for _ in range(120):
+                            status_url = f"{API_BASE_URL}/api/kb/{current_kb_id}/task/{task_id}/status"
+                            status_res = requests.get(status_url, headers=headers)
 
-                except Exception as e:
-                    st.error(f'上传请求报错: {e}')
+                            if status_res.status_code == 200:
+                                status_data = status_res.json()
+                                state = status_data.get("status", "unknown")
+                                status_placeholder.info(f"当前状态: {state}")
 
+                                if state == "SUCCESS":
+                                    status_placeholder.success("苦力干完了，去调戏大模型吧！")
+                                    break
+                                elif state == "FAILURE":
+                                    status_placeholder.error("吆喝，苦力罢工了。")
+                                    break
+                            time.sleep(1)
+                        else:
+                            status_placeholder.warning("哎呀，时间到了。要不刷新一下？")
+                else:
+                    st.error(f"上传失败 → {parse_error(r)}")
+
+    # 5. 系统设置与账号管理
+    st.divider()
+    with st.sidebar.expander("⚙️ 账号管理"):
+        st.caption("修改资料")
+        new_username = st.text_input("你的名字", value=st.session_state.get("username", ""))
+        new_email = st.text_input("改个邮箱玩玩？", placeholder="不修改请留空")
+
+        if st.button("保存修改", use_container_width=True):
+            update_data = {"username": new_username}
+            if new_email:
+                update_data["email"] = new_email
+
+            r = requests.put(f"{API_BASE_URL}/api/user/update", json=update_data, headers=headers)
+            if r.status_code == 200:
+                st.session_state["username"] = new_username
+                st.success("更新了、更新了、别催了。渍")
+                st.rerun()
+            else:
+                st.error(f"更新失败 → {parse_error(r)}")
+
+        st.divider()
+        st.caption("哥们你确定？")
+        confirm_delete = st.checkbox("我就是要注销咋了？此操作不可逆哦~")
+
+        if st.button("永久删除账号", type="primary", disabled=not confirm_delete, use_container_width=True):
+            if not current_user_id:
+                st.error("哎嘿，不好意思。要不刷新一下试试？")
+            else:
+                # 👈 对齐后端：/api/user/del/{uid}
+                r = requests.delete(f"{API_BASE_URL}/api/user/del/{current_user_id}", headers=headers)
+                if r.status_code == 200:
+                    st.session_state.clear()
+                    st.success("好吧，黄泉三楼一位~")
+                    time.sleep(1)
+                    st.rerun()
+                else:
+                    st.error(f"注销失败 → {parse_error(r)}")
 
 # 初始化聊天记录
 if 'chat_history' not in st.session_state:
@@ -205,7 +260,7 @@ if question := st.chat_input('请输入你想问的问题...'):   # :=（海象�
         full_response = ""
 
         if chat_mode == "📚 知识库 RAG":
-            url = f"{API_BASE_URL}/api/kb/{kb_id}/chat"
+            url = f"{API_BASE_URL}/api/kb/{current_kb_id}/chat"
         else:
             url = f"{API_BASE_URL}/api/chat/ask"
 

@@ -2,6 +2,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request, status
 from sqlmodel import Session, select
 import shutil
+from typing import List
 
 from db.session import get_db
 from models.user import User
@@ -25,6 +26,18 @@ cache = SemanticCache()
 kb_router = APIRouter(prefix="/kb", tags=["知识库管理"])
 
 os.makedirs("./uploads", exist_ok=True) # 自动创建文件夹（如果不存在的话）
+
+# ==========================================
+# 获取当前用户的知识库列表
+# ==========================================
+@kb_router.get("/list", response_model=List[KBPublic])
+def list_kbs(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    # 查出属于当前用户的所有知识库
+    kbs = db.query(KB).filter(KB.user_id == current_user.id).all()
+    return kbs
 
 
 # ==========================================
@@ -87,7 +100,7 @@ async def get_task_status(
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
-    # 🚨 核心：先查库，确保这个知识库是当前用户的！
+    # 核心：先查库，确保这个知识库是当前用户的！
     kb = db.get(KB, kb_id)
     if not kb or kb.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="无权访问此知识库")

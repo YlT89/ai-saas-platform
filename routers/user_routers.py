@@ -8,6 +8,7 @@ from schemas.user_schemas import UserPublic, UserUpdate
 from crud.user_crud import user_crud
 from core.response import ApiResp, PageData, success_resp, fail_resp
 from sqlalchemy import func
+from starlette.exceptions import HTTPException
 
 user_router = APIRouter(prefix='/user', tags=['用户管理'], dependencies=[Depends(get_active_user)])
 
@@ -43,7 +44,9 @@ def update_user(
 
 # 删除账号
 @user_router.delete('/del/{uid}', response_model=ApiResp)
-def del_user(uid: int, db: Session = Depends(get_db)):
+def del_user(uid: int, db: Session = Depends(get_db),current_user: User = Depends(get_active_user)):
+    if uid != current_user.id:
+        raise HTTPException(status_code=403, detail="无权删除他人账号")
     obj = user_crud.delete(db,uid)
     if not obj:
         return fail_resp('用户不存在', 404)
