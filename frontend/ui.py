@@ -73,7 +73,7 @@ def show_auth_page():
             elif "@" not in reg_email:
                 st.error("请输入有效邮箱，例如 test@test.com")
             else:
-                res = requests.post(f"{API_BASE_URL}/auth/register", json={
+                res = requests.post(f"{API_BASE_URL}/api/auth/register", json={
                     "username": reg_user,
                     "email": reg_email,
                     "password": reg_pwd
