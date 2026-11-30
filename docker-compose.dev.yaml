@@ -9,7 +9,7 @@ services:
   frontend:
     volumes:
       - ./:/app
-    command: streamlit run ui.py --server.port 8501 --server.address 0.0.0.0
+    command: streamlit run frontend/ui.py --server.port 8501 --server.address 0.0.0.0
 
   worker:
     volumes:

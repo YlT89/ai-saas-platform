@@ -1,6 +1,7 @@
 import sys
 import types
 import pydantic.v1     # 导入真正的 pydantic v1 兼容层
+import json
 
 # 【防坑补丁】RAGAS 强依赖了老版谷歌 VertexAI，但咱们根本不用它，这里伪造一个模块骗过它
 fake_vertex_mod = types.ModuleType("langchain_community.chat_models.vertexai")
@@ -52,15 +53,13 @@ from core.RAG.workflow import retrieve_node
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage
 
-# 2. 准备测试问题和标准答案（你可以自己改）
-real_questions = [
-    "你们支持多模态上传吗？",
-    "系统的防幻觉如果失败，会报什么错？"
-]
-real_ground_truths = [
-    "知识库中暂无相关内容。",
-    "知识库中暂无相关内容。"
-]
+# 2. 准备测试问题和标准答案（你可以自己改，在json那个文件里）
+# 读取外部 dataset.json
+with open("eval/dataset.json", "r", encoding="utf-8") as f:
+    eval_data = json.load(f)
+
+real_questions = [item["question"] for item in eval_data]
+real_ground_truths = [item["ground_truth"] for item in eval_data]
 
 # 3. 真实调用：拿 Context + 生成 Answer
 real_contexts = []

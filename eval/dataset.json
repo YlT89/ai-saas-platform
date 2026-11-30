@@ -1,0 +1,10 @@
+[
+  {
+    "question": "防幻觉机制如果失败会怎样？",
+    "ground_truth": "质检节点 is_relevant 为 False 时，系统会返回 400 错误码拦截。"
+  },
+  {
+    "question": "请简述 LangGraph 的状态净化是怎么做的？",
+    "ground_truth": "在进入 Graph 之前，将 SQLAlchemy 对象转为纯字典 [{'role', 'content'}]。"
+  }
+]

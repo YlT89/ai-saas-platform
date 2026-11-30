@@ -128,7 +128,7 @@ async def chat_kb(
     ).all()
     history_records.reverse()
 
-    # ⚠️ 核心净化：把 SQL 对象转成纯字典，喂给 LangGraph
+    # 核心净化：把 SQL 对象转成纯字典，喂给 LangGraph
     history_data = [
         {"role": msg.role_type, "content": msg.content}
         for msg in history_records

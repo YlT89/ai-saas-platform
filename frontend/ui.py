@@ -4,20 +4,63 @@ import json
 import time
 import os
 
-# 默认使用本地地址，如果服务器 Docker 注入了 API_BASE_URL 环境变量，就用 Docker 里的地址
-API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
-
-
-
 # 装修页面（可以理解为给屋里添置家具），必须放最前面
 st.set_page_config(page_title="AI 知识库助手", page_icon="🤖")
 st.title("🤖 我的专属 AI 知识库")
 
+# 默认使用本地地址，如果服务器 Docker 注入了 API_BASE_URL 环境变量，就用 Docker 里的地址
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
+
+def show_auth_page():
+    st.title("🔐 欢迎使用 AI 知识库")
+    st.info("请先登录或注册")
+
+    tab1, tab2 = st.tabs(["登录", "注册"])
+
+    with tab1:
+        login_user = st.text_input("用户名", key="login_user")
+        login_pwd = st.text_input("密码", type="password", key="login_pwd")
+        if st.button("登录", use_container_width=True):
+            # 登录用 data=
+            res = requests.post(f"{API_BASE_URL}/api/auth/login", data={"username": login_user, "password": login_pwd})
+            if res.status_code == 200:
+                st.session_state["token"] = res.json()["access_token"]
+                st.session_state["username"] = login_user
+                st.success("登录成功！")
+                st.rerun() # 必须刷新
+            else:
+                st.error("用户名或密码错误")
+
+    with tab2:
+        reg_user = st.text_input("用户名", key="reg_user")
+        reg_pwd = st.text_input("密码", type="password", key="reg_pwd")
+        if st.button("注册", use_container_width=True):
+            # 注册用 json=
+            res = requests.post(f"{API_BASE_URL}/api/auth/register", json={"username": reg_user, "password": reg_pwd})
+            if res.status_code == 200:
+                st.success("注册成功！请去左侧登录")
+            else:
+                st.error(f"注册失败: {res.json().get('detail')}")
+
+# ================= 门卫拦截 =================
+if "token" not in st.session_state:
+    st.session_state["token"] = None
+
+# 如果没有登录，只渲染登录页，然后强行停止执行
+if st.session_state["token"] is None:
+    show_auth_page()
+    st.stop()  # 重点：程序到此为止，下面的聊天代码全部不执行！
+# ============================================
+
+# ================= 以下是登录后才会出现的主界面 =================
 # 侧边栏配置
 with st.sidebar:    # 类似于收纳箱，下面这四行就是它里面的工具
+    st.sidebar.success(f"👤 当前用户: {st.session_state.get('username')}")
+    if st.sidebar.button("退出登录"):
+        st.session_state["token"] = None
+        st.session_state["username"] = None
+        st.rerun()
     st.header('⚙️ 系统配置')
-    token = st.text_input('登录 Token', type='password', help='请在 Swagger 登录后复制 Bearer 后面的字符串')
-    st.info("💡 提示：如果还没有 Token，请先去 FastAPI 的 /api/auth/login 获取。")
     st.divider()
     st.subheader('📁 上传知识库文档')
     # 侧边栏加个模式切换
@@ -38,12 +81,10 @@ with st.sidebar:    # 类似于收纳箱，下面这四行就是它里面的工�
     if st.button('开始上传并解析', use_container_width=True):
         if not uploaded_file:
             st.warning('选个文件呗伙计...')
-        elif not token:
-            st.warning('哥们 Token 没写')
         else:
             # 准备发给后端的 multipart
             files = {'file': (uploaded_file.name, uploaded_file.getvalue(), 'application/octet-stream')}
-            headers = {"Authorization": f"Bearer {token}"}
+            headers = {"Authorization": f"Bearer {st.session_state['token']}"}
 
             # 3、发给 FastAPI
             with st.spinner('文件上传中...'):
@@ -112,9 +153,6 @@ for msg in st.session_state['chat_history']:
 
 # 聊天输入框
 if question := st.chat_input('请输入你想问的问题...'):   # :=（海象运算符）如果回车消息就存起来，然后执行下面的代码
-    if not token:
-        st.error('麻烦先搁左边把 Token 填了')
-        st.stop()   # 如果没填Token,就直接报错，防止往下执行导致程序崩溃
 
     # 1、展示用户问题
     st.session_state['chat_history'].append({'role': 'user', 'content': question})
@@ -131,7 +169,7 @@ if question := st.chat_input('请输入你想问的问题...'):   # :=（海象�
         else:
             url = f"{API_BASE_URL}/api/chat/ask"
 
-        headers = {"Authorization": f"Bearer {token}"}
+        headers = {"Authorization": f"Bearer {st.session_state['token']}"}
         data = {"question": question}
 
         try:

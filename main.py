@@ -40,6 +40,9 @@ app = FastAPIOffline(
     title="FastAPI + SQLModel综合项目",
     version="1.0",
     lifespan=lifespan,
+    docs_url=None,    # 关闭 /docs
+    redoc_url=None,   # 关闭 /redoc
+    openapi_url=None  # 关闭 /openapi.json
 )
 
 # 文件传输国内那个CDN节点老有，BUG所以换成自己本地的
@@ -84,5 +87,5 @@ register_middlewares(app)
 # python -c "import redis; redis.Redis(host='localhost', port=6379, db=0).flushdb()"
 
 # 前端页面
-# streamlit run ui.py
+# streamlit run frontend/ui.py
 # 去后端注册账号，拿Token、注册知识库

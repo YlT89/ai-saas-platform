@@ -1,3 +1,4 @@
 -r requirements.txt
 pytest
 httpx
+ragas==0.1.14
