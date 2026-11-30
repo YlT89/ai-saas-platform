@@ -11,6 +11,27 @@ st.title("🤖 我的专属 AI 知识库")
 # 默认使用本地地址，如果服务器 Docker 注入了 API_BASE_URL 环境变量，就用 Docker 里的地址
 API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000")
 
+def parse_error(res):
+    """把后端返回的错误（字符串或422列表）翻译成人话"""
+    try:
+        data = res.json()
+        detail = data.get("detail", data)
+    except Exception:
+        return f"请求失败({res.status_code})"
+
+    if isinstance(detail, str):
+        return detail
+    if isinstance(detail, list):  # 422 参数校验错误
+        msgs = []
+        for item in detail:
+            field = item.get("loc", ["未知"])[-1]
+            msg = item.get("msg", "格式错误")
+            # 把英文字段名翻译成中文
+            cn = {"email": "邮箱", "password": "密码", "username": "用户名"}.get(field, field)
+            msgs.append(f"{cn}: {msg}")
+        return "； ".join(msgs)
+    return str(detail)
+
 def show_auth_page():
     st.title("🔐 欢迎使用 AI 知识库")
     st.info("请先登录或注册")
@@ -33,14 +54,34 @@ def show_auth_page():
 
     with tab2:
         reg_user = st.text_input("用户名", key="reg_user")
+        reg_email = st.text_input("邮箱", key="reg_email")
         reg_pwd = st.text_input("密码", type="password", key="reg_pwd")
+
+        # 把后端的规则直接写在这，用户就不会瞎填了
+        st.caption("📋 注册要求：密码至少8位，包含大写字母、小写字母和数字。")
+
         if st.button("注册", use_container_width=True):
-            # 注册用 json=
-            res = requests.post(f"{API_BASE_URL}/api/auth/register", json={"username": reg_user, "password": reg_pwd})
-            if res.status_code == 200:
-                st.success("注册成功！请去左侧登录")
+            # 前端本地先拦一把，对齐后端 UserCreate 里的校验
+            if len(reg_pwd) < 8:
+                st.error("密码长度不能少于8位")
+            elif not any(c.isupper() for c in reg_pwd):
+                st.error("密码必须包含大写字母")
+            elif not any(c.islower() for c in reg_pwd):
+                st.error("密码必须包含小写字母")
+            elif not any(c.isdigit() for c in reg_pwd):
+                st.error("密码必须包含数字")
+            elif "@" not in reg_email:
+                st.error("请输入有效邮箱，例如 test@test.com")
             else:
-                st.error(f"注册失败: {res.json().get('detail')}")
+                res = requests.post(f"{API_BASE_URL}/auth/register", json={
+                    "username": reg_user,
+                    "email": reg_email,
+                    "password": reg_pwd
+                })
+                if res.status_code == 200:
+                    st.success("✅ 注册成功！请去左侧 Tab 登录")
+                else:
+                    st.error(f"注册失败 → {parse_error(res)}")
 
 # ================= 门卫拦截 =================
 if "token" not in st.session_state:
@@ -121,7 +162,6 @@ with st.sidebar:    # 类似于收纳箱，下面这四行就是它里面的工�
                                     st.error(f"查询失败: {status_res.text}")
                                     break
                                 state = status_res.json().get('status')
-
                                 if state == 'SUCCESS':
                                     st.write('弄完了，来聊天吧~')
                                     status.update(label='解析完成', state='complete', expanded=False)
