@@ -8,7 +8,7 @@ from langchain_redis import RedisVectorStore
 import os
 
 @celery_app.task
-def process_document_task(file_path: str, kb_id: int):
+def process_document_task(file_path: str, kb_id: int, doc_id: int):
     """后台默默处理文档的苦力任务"""
     print(f'让我瞅瞅都是啥文件： {file_path}, 属于知识库 {kb_id}')
 
@@ -54,10 +54,14 @@ def process_document_task(file_path: str, kb_id: int):
             embeddings=embeddings,
         )
 
+        # 在 add_documents 之前，遍历给每个 chunk 打标签
+        for text in texts:
+            text.metadata["doc_id"] = doc_id
+            text.metadata["source"] = os.path.basename(file_path)
+
         # 使用 add_documents，如果索引不存在它会自动建；存在就直接追加
         vector_store.add_documents(documents=texts)
 
-        texts = text_splitter.split_documents(docs)
         print(f"【DEBUG】切分出的文档块数：{len(texts)}")
         print(f'你的知识库 {kb_id} 的文档 {file_path} 处理好了')
     except Exception as err:

@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 import os
 
 # 这个只有运行的时候才会用到
-from models import User, Address, Order, ChatMessage, KB
+from models import User, Address, Order, ChatMessage, KB, document
 
 load_dotenv()
 

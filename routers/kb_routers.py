@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
 from sqlmodel import Session, select
 import shutil
 from typing import List
+import json
+import redis
 
 from db.session import get_db
 from models.user import User
@@ -11,7 +13,7 @@ from schemas.kb_schemas import KBCreate, KBPublic
 from dependencies.auth import get_current_user
 from crud.kb_crud import kb_crud
 from schemas.chat_schemas import ChatRequest
-from core.RAG.ai_config import get_llm, get_embeddings, prompt_template
+from core.RAG.ai_config import get_llm, prompt_template
 from core.RAG.tasks import process_document_task
 from celery.result import AsyncResult
 from core.RAG.celery_app import celery_app
@@ -20,6 +22,11 @@ from fastapi.responses import StreamingResponse
 from core.limiter import limiter
 from core.RAG.workflow import rag_graph
 from core.RAG.semantic_cache import SemanticCache
+from core.RAG.vector_store import drop_kb_index, get_index_name
+from models.document import Document
+from core.config import settings
+
+semantic_cache = SemanticCache()
 
 cache = SemanticCache()
 
@@ -37,6 +44,67 @@ def list_kbs(
 ):
     # 路由只负责调 CRUD，不碰 SQL
     return kb_crud.list_by_user(db, current_user.id)
+
+# 获取当前知识库内的列表
+@kb_router.get("/{kb_id}/docs", response_model=list[Document])
+def list_documents(
+    kb_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user) # 顺手加上鉴权
+):
+    # 顺便验证一下是不是当前用户的库
+    kb = kb_crud.get_by_id_and_user(db, kb_id, current_user.id)
+    if not kb:
+        raise HTTPException(status_code=404, detail="知识库不存在或无权操作")
+
+    return db.query(Document).filter(Document.kb_id == kb_id).all()
+
+
+# 删库
+@kb_router.delete("/{kb_id}")
+def delete_kb(
+    kb_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    kb = kb_crud.get_by_id_and_user(db, kb_id, current_user.id)  # 归属校验，防越权删别人库
+    if not kb:
+        raise HTTPException(status_code=404, detail="知识库不存在或无权操作")
+
+    drop_kb_index(kb_id)      # 1. 先清向量（幂等）
+    semantic_cache.clear_cache_by_kb(kb_id)
+    kb_crud.delete(db, kb.id)    # 2. 再删 DB（含 chat_message 级联）
+    return {"msg": "已删除"}
+
+# 单文档删除
+@kb_router.delete("/{kb_id}/doc/{doc_id}")
+def delete_document(kb_id: int, doc_id: int, db: Session = Depends(get_db)):
+    # 1. 删 MySQL 记录
+    doc = db.get(Document, doc_id)
+    if not doc or doc.kb_id != kb_id:
+        raise HTTPException(status_code=404, detail="文档不存在")
+    db.delete(doc)
+    db.commit()
+
+    # 2. 精准删向量（使用 RedisSearch 的过滤查询）
+    r = redis.from_url(settings.redis_url, decode_responses=True)
+    index_name = get_index_name(kb_id)
+
+    # 查询属于这个 doc_id 的所有 chunk 的底层 key
+    try:
+        # LangChain 存的 field 名字叫 'doc_id'，如果是数值型，要用数字格式匹配
+        query = f"@doc_id:[{doc_id} {doc_id}]"
+        # 拿到对应的 redis key
+        results = r.ft(index_name).search(query)
+        keys_to_delete = [res.id for res in results.docs] # 获取底层 key
+
+        if keys_to_delete:
+            r.delete(*keys_to_delete)
+    except Exception as e:
+        print(f"删向量失败: {e}")
+        # 这里其实可以忽略异常让主流程走完，或者抛出 HTTP 500
+
+    return {"msg": "删除成功"}
 
 
 # ==========================================
@@ -85,8 +153,14 @@ async def upload_kb(
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    # 2. 派发给 Celery 后台处理（注意这里加了 .delay）
-    task = process_document_task.delay(file_path, kb_id)
+    # 先在 MySQL 里建一条文档记录，拿到 doc_id
+    new_doc = Document(filename=file.filename, kb_id=kb_id)
+    db.add(new_doc)
+    db.commit()
+    db.refresh(new_doc)
+
+    # 2. 把 doc_id 传给 Celery，派发给 Celery 后台处理（注意这里加了 .delay）
+    task = process_document_task.delay(file_path, kb_id, new_doc.id)
 
     # 3. 直接返回，不用等它处理完！
     return {"msg": "文件已上传，正在后台排队处理，请稍后刷新查看进度", 'task_id': task.id}  # 把这个任务的唯一 ID 给前端
@@ -154,11 +228,11 @@ async def chat_kb(
     }
 
     # ⚡ 缓存拦截：在这里查
-    cached_ans = cache.get(req.question)
+    cached_ans =semantic_cache.get(kb_id, current_user.id, req.question)
     if cached_ans:
         # 命中缓存，直接伪造一个SSE流返回去，跳过下面所有的图执行
         async def fake_stream():
-            yield f"data: {cached_ans}\n\n"
+            yield f"data: {json.dumps({'text': cached_ans}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(fake_stream(), media_type="text/event-stream")
@@ -210,14 +284,14 @@ async def chat_kb(
                 content = chunk.content
                 if content:
                     full_ai_response += content
-                    yield f"data: {content}\n\n"
+                    yield f"data: {json.dumps({'text': content}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
         except Exception as e:
-            yield f"data: [ERROR] {str(e)}\n\n"
+            yield f"data: {json.dumps({'text': f'[ERROR] {str(e)}'}, ensure_ascii=False)}\n\n"
         finally:
             if full_ai_response:
                 # 写缓存：把问答存入语义缓存
-                cache.set(req.question, full_ai_response)
+                semantic_cache.set(kb_id, current_user.id, req.question, full_ai_response)
 
                 ai_msg = ChatMessage(
                     user_id=current_user.id,

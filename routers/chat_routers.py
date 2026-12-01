@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session ,select
 import tiktoken
-from langchain_openai import ChatOpenAI
+import json
 from langchain_classic.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate
 from fastapi import Request
@@ -37,7 +37,7 @@ def truncate_messages(messages: list, max_tokens: int = 3000):
 # 1、初始化大模型客户端 (使用 DeepSeek)
 api_key = settings.api_key
 if not api_key:
-    raise ValueError("请在 .env 中配置 API_KEY")      # 记得这个和.env7里面的要一致
+    raise ValueError("请在 .env 中配置 API_KEY")      # 记得这个和.env里面的要一致
 client = get_llm()
 
 
@@ -95,30 +95,26 @@ async def chat_with_ai(
     db.commit()
 
     # 7、定义异步生成器（负责流式返回，并在最后把 AI 回答存入数据库）
+    def _sse(**kwargs) -> str:
+        """把字典包成标准 SSE 事件，强制转义换行"""
+        return f"data: {json.dumps(kwargs, ensure_ascii=False)}\n\n"
+
     async def stream_generator():
-        full_ai_response = ""  # 用来收集 AI 完整回答的缓冲器
-
+        full_ai_response = ""
         try:
-            # 遍历大模型返回的流式数据包(核心：使用 astream 替代 ainvoke）
             async for event in agent_executor.astream({'input': req.question}):
-                # langchain 的 Agent 流式输出会返回不同的事件类型
                 if 'actions' in event:
-                    yield f'data: [用工具呢等会...]\n\n'
+                    yield _sse(text="[调用工具中...]\n")
                 elif 'steps' in event:
-                    # 工具执行结果
                     for step in event['steps']:
-                        yield f'data: [出结果了: {step.observation}\n\n'     # 注意别下标去访问
-
+                        yield _sse(text=f"[工具结果]：{step.observation}\n")
                 elif 'output' in event:
-                    # 大模型开始润色了
                     content = event['output']
                     full_ai_response += content
-                    yield f'data: {content}\n\n'
-
-            yield 'data: [DONE]\n\n'
-
+                    yield _sse(text=content)
+            yield "data: [DONE]\n\n"  # 👈 特殊标记，前端要 break
         except Exception as e:
-            yield f"data: [ERROR] {str(e)}\n\n"
+            yield _sse(text=f"[ERROR] {str(e)}")
             full_ai_response = "抱歉，生成回复时出错了。"
 
         finally:

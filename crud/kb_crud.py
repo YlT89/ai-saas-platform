@@ -22,5 +22,11 @@ class KBCRUD(BaseCRUD[KB, KBCreate]):
             .order_by(KB.id.desc())  # 加上倒序，最新建的库排前面
         ).all()
 
+    # 删库
+    def get_by_id_and_user(self, db: Session, kb_id: int, user_id: int) -> KB | None:
+        return db.exec(
+            select(KB).where(KB.id == kb_id).where(KB.user_id == user_id)
+        ).first()
+
 # 实例化，把具体的模型类传进去
 kb_crud = KBCRUD(KB)

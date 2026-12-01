@@ -138,8 +138,69 @@ with st.sidebar:
         current_kb_id = None
 
         if kb_dict:
-            selected_kb = st.selectbox("确定选我嘛...", list(kb_dict.keys()))
-            current_kb_id = kb_dict[selected_kb]
+            # 分两列：左边下拉框，右边垃圾桶
+            col1, col2 = st.columns([4, 1])
+
+            with col1:
+                selected_kb = st.selectbox(label="确定选我嘛...", options=list(kb_dict.keys()))
+
+            current_kb_id = kb_dict[selected_kb]  # 顺手赋个值
+
+            # 单文档管理区域
+            with st.expander("📄 当前库文档管理", expanded=False):
+                # 1. 拉取当前库的文档列表
+                doc_res = requests.get(f"{API_BASE_URL}/api/kb/{current_kb_id}/docs", headers=headers)
+                if doc_res.status_code == 200:
+                    docs = doc_res.json()
+                    if not docs:
+                        st.info("这个库还是空的，去传点文件吧～")
+                    for doc in docs:
+                        col_a, col_b = st.columns([4, 1])
+                        col_a.caption(f"📃 {doc['filename']}")
+
+                        # 1. 点叉号只标记"待确认"，不真删
+                        if col_b.button("🗑", key=f"del_doc_{doc['id']}"):
+                            st.session_state[f"confirm_{doc['id']}"] = True
+
+                        # 2. 只有标记了，才渲染确认栏
+                        if st.session_state.get(f"confirm_{doc['id']}"):
+                            st.warning(f"确定删除「{doc['filename']}」？此操作不可恢复")
+                            c1, c2 = st.columns(2)
+
+                            if c1.button("✅ 确认删除", key=f"ok_{doc['id']}"):
+                                del_res = requests.delete(
+                                    f"{API_BASE_URL}/api/kb/{current_kb_id}/doc/{doc['id']}",
+                                    headers=headers
+                                )
+                                st.session_state.pop(f"confirm_{doc['id']}", None)  # 清状态
+                                if del_res.status_code == 200:
+                                    st.success("已删除")
+                                    st.rerun()
+                                else:
+                                    st.error(del_res.text)
+
+                            if c2.button("取消", key=f"cancel_{doc['id']}"):
+                                st.session_state.pop(f"confirm_{doc['id']}", None)
+                                st.rerun()
+                else:
+                    st.error("获取文档列表失败")
+
+            with col2:
+                st.write("")  # 占位，让按钮和下拉框平齐
+                # 删除按钮：删的就是当前下拉框选中的那个
+                if st.button("🗑️", key="del_kb", help="删除当前知识库"):
+                    res_del = requests.delete(
+                        f"{API_BASE_URL}/api/kb/{current_kb_id}",
+                        headers=headers
+                    )
+                    if res_del.status_code == 200:
+                        st.success("已删除")
+                        # 如果删的是正在用的库，得清一下当前状态，防止继续对话报错
+                        if "kb_id" in st.session_state:
+                            del st.session_state["kb_id"]
+                        st.rerun()  # 刷新页面，下拉框重新拉数据
+                    else:
+                        st.error(f"删除失败：{res_del.text}")
         else:
             st.warning("还没有知识库哦~要不新建个玩玩？")
 
@@ -276,11 +337,19 @@ if question := st.chat_input('请输入你想问的问题...'):   # :=（海象�
                         if line:
                             decoded_line = line.decode('utf-8')
                             if decoded_line.startswith("data: "):
-                                content = decoded_line[6:]
-                                if content == "[DONE]":
+                                raw = decoded_line[6:].strip()
+
+                                # 先判 [DONE] 再 json.loads，顺序不能反
+                                if raw == "[DONE]":
                                     break
+
+                                try:
+                                    payload = json.loads(raw)
+                                    content = payload.get("text", "")
+                                except json.JSONDecodeError:
+                                    continue  # 脏数据直接跳过，不污染显存
+
                                 full_response += content
-                                # 每次拼接完，更新界面并稍微停顿 10 毫秒
                                 response_placeholder.markdown(full_response + "▌")
                                 time.sleep(0.01)
 

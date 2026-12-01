@@ -5,7 +5,16 @@ services:
     container_name: saas-redis
     volumes:
       - redis_data:/data
-    command: redis-stack-server --appendonly yes --protected-mode no
+    command:
+      - redis-stack-server
+      - --appendonly
+      - "yes"
+      - --protected-mode
+      - "no"
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - volatile-lru
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
