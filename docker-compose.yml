@@ -5,7 +5,7 @@ services:
     container_name: saas-redis
     volumes:
       - redis_data:/data
-    command: redis-server --appendonly yes --protected-mode no  # 开启 AOF 持久化，防丢数据；允许 Docker 内部网络无密码访问
+    command: redis-stack-server --appendonly yes --protected-mode no
     healthcheck:
       test: [ "CMD", "redis-cli", "ping" ]
       interval: 5s
@@ -76,6 +76,8 @@ services:
       backend:
         condition: service_started
     restart: always
+    volumes:
+      - ./uploads:/app/uploads
 
 volumes:
   redis_data:

@@ -18,12 +18,19 @@ def process_document_task(file_path: str, kb_id: int):
         if ext == '.pdf':
             loader = PyPDFLoader(file_path)
         elif ext == '.txt':
-            loader = TextLoader(file_path, encoding='utf-8')
+            # 先试 utf-8，遇到 GBK 异常再退回
+            try:
+                loader = TextLoader(file_path, encoding='utf-8')
+                loader.load()  # 试探性调用，触发异常
+            except UnicodeDecodeError:
+                loader = TextLoader(file_path, encoding='gbk')
         else:
-            print(f'不太支持哦~: {file_path}')
+            print(f'不太支持哦: {file_path}')
             return
 
+        # 统一在这里执行加载
         docs = loader.load()
+
 
         # 2、切分
         text_splitter = RecursiveCharacterTextSplitter(
@@ -47,7 +54,7 @@ def process_document_task(file_path: str, kb_id: int):
             embeddings=embeddings,
         )
 
-        # 👈 使用 add_documents，如果索引不存在它会自动建；存在就直接追加
+        # 使用 add_documents，如果索引不存在它会自动建；存在就直接追加
         vector_store.add_documents(documents=texts)
 
         texts = text_splitter.split_documents(docs)
