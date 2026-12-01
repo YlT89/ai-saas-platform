@@ -78,7 +78,12 @@ def delete_kb(
 
 # 单文档删除
 @kb_router.delete("/{kb_id}/doc/{doc_id}")
-def delete_document(kb_id: int, doc_id: int, db: Session = Depends(get_db)):
+def delete_document(
+    kb_id: int,
+    doc_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
     # 1. 删 MySQL 记录
     doc = db.get(Document, doc_id)
     if not doc or doc.kb_id != kb_id:
@@ -86,23 +91,20 @@ def delete_document(kb_id: int, doc_id: int, db: Session = Depends(get_db)):
     db.delete(doc)
     db.commit()
 
-    # 2. 精准删向量（使用 RedisSearch 的过滤查询）
-    r = redis.from_url(settings.redis_url, decode_responses=True)
-    index_name = get_index_name(kb_id)
-
-    # 查询属于这个 doc_id 的所有 chunk 的底层 key
+    # 2. 精准删向量
     try:
-        # LangChain 存的 field 名字叫 'doc_id'，如果是数值型，要用数字格式匹配
+        r = redis.from_url(settings.redis_url, decode_responses=True)
+        index_name = get_index_name(kb_id)
         query = f"@doc_id:[{doc_id} {doc_id}]"
-        # 拿到对应的 redis key
         results = r.ft(index_name).search(query)
-        keys_to_delete = [res.id for res in results.docs] # 获取底层 key
-
+        keys_to_delete = [res.id for res in results.docs]
         if keys_to_delete:
             r.delete(*keys_to_delete)
     except Exception as e:
         print(f"删向量失败: {e}")
-        # 这里其实可以忽略异常让主流程走完，或者抛出 HTTP 500
+
+    # 3. 终极杀招：直接调用你封装好的方法清缓存！
+    semantic_cache.clear_cache_by_kb(kb_id)
 
     return {"msg": "删除成功"}
 
