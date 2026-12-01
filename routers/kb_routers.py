@@ -11,7 +11,7 @@ from schemas.kb_schemas import KBCreate, KBPublic
 from dependencies.auth import get_current_user
 from crud.kb_crud import kb_crud
 from schemas.chat_schemas import ChatRequest
-from core.RAG.ai_config import get_llm, get_embeddings, prompt, prompt_template
+from core.RAG.ai_config import get_llm, get_embeddings, prompt_template
 from core.RAG.tasks import process_document_task
 from celery.result import AsyncResult
 from core.RAG.celery_app import celery_app
@@ -35,9 +35,8 @@ def list_kbs(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    # 查出属于当前用户的所有知识库
-    kbs = db.query(KB).filter(KB.user_id == current_user.id).all()
-    return kbs
+    # 路由只负责调 CRUD，不碰 SQL
+    return kb_crud.list_by_user(db, current_user.id)
 
 
 # ==========================================
@@ -172,6 +171,14 @@ async def chat_kb(
     # 3. 拿结果（取图里返回的 context）
     # 先判断质检有没有被拦截
     if not result.get("is_relevant", False):
+        # 新增：把这次拒答也落库，让历史保持 user→assistant 成对结构
+        reject_msg = ChatMessage(
+            user_id=current_user.id,
+            role_type="assistant",
+            content="抱歉，知识库中未找到与该问题相关的内容。",
+        )
+        db.add(reject_msg)
+        db.commit()
         raise HTTPException(status_code=400, detail="抱歉，知识库中未找到与该问题相关的内容。")
 
     # 没有被拦截再接着走
@@ -181,13 +188,22 @@ async def chat_kb(
         full_ai_response = ""
         try:
             # 1. 在这里重组 system_prompt（利用查回来的 context_text）
-            system_prompt = prompt_template.format(context=context_text, question=req.question)
+            system_prompt = prompt_template.format(context=context_text)
 
-            # 2. 组装 messages：系统提示词 + 历史对话 + 当前提问
+            # 2. 组装 messages：系统提示词 + 配对清洗后的历史 + 当前提问
             messages = [{"role": "system", "content": system_prompt}]
-            for msg in history_records:
+
+            # 只保留完整的 user→assistant 对，丢掉被拦断的哑炮
+            clean = []
+            for i in range(len(history_records) - 1):
+                if history_records[i].role_type == "user" and history_records[i + 1].role_type == "assistant":
+                    clean.extend([history_records[i], history_records[i + 1]])
+
+            # 只取最近 4 轮（8 条），防止 token 无限膨胀
+            for msg in clean[-8:]:
                 messages.append({"role": msg.role_type, "content": msg.content})
-            # messages.append({"role": "user", "content": req.question})
+
+            messages.append({"role": "user", "content": req.question})
 
             # 3. 把整装待发的 messages 传给大模型
             async for chunk in llm.astream(messages):

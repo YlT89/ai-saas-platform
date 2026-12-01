@@ -17,6 +17,12 @@ class GlobalSettings(BaseSettings):
     LANGCHAIN_API_KEY: str = ""
     LANGCHAIN_PROJECT: str = "ai-saas-platform"
 
+    # 新增全局模型
+    llm_model: str = "deepseek-chat"
+    embedding_model: str = "text-embedding-v3"
+    rerank_model: str = "gte-rerank-v2"
+    deepseek_base_url: str = "https://api.deepseek.com"
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding='utf-8',extra='ignore')
 
 # 全局实例，所有的环境变量都从这里走，其它地方就不用到处导入了

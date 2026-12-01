@@ -1,12 +1,12 @@
 import redis
 import json
 import numpy as np
-from langchain_community.embeddings import DashScopeEmbeddings
+from core.RAG.ai_config import get_embeddings
 from core.config import settings
 
 class SemanticCache:
     def __init__(self):
-        self.embeddings = DashScopeEmbeddings(model="text-embedding-v3", dashscope_api_key=settings.dashscope_api_key)
+        self.embeddings = get_embeddings()
         # 直接用最原生的 redis 连
         self.r = redis.from_url(settings.redis_url, decode_responses=True)
         self.threshold = 0.90  # 余弦相似度，越接近 1 越相似

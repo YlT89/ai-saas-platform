@@ -1,7 +1,6 @@
 # 🧠 AI-SaaS-Platform (企业级 AI 知识库 SaaS 平台)
 
-![项目演示](docs/流式输出.gif)
-![项目演示](docs/异步切分.gif)
+![项目演示](docs/流程.gif)
 
 本项目是一个基于 **FastAPI + LangChain + LangGraph + Streamlit** 构建的完整企业级 AI SaaS 平台。从最初的基础分层脚手架，逐步演进为具备**多租户物理隔离、Agentic RAG 闭环、异步任务队列、语义缓存降本**的生产级应用。
 

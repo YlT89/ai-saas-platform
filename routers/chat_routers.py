@@ -16,6 +16,7 @@ from schemas.chat_schemas import ChatRequest
 from core.config import settings
 from core.Tookls.weather import get_weather
 from core.limiter import limiter
+from core.RAG.ai_config import get_llm
 
 
 
@@ -37,7 +38,7 @@ def truncate_messages(messages: list, max_tokens: int = 3000):
 api_key = settings.api_key
 if not api_key:
     raise ValueError("请在 .env 中配置 API_KEY")      # 记得这个和.env7里面的要一致
-client = ChatOpenAI(model='deepseek-flash', api_key=api_key, base_url="https://api.deepseek.com")
+client = get_llm()
 
 
 chat_router = APIRouter(prefix="/chat", tags=["AI 对话"])

@@ -11,7 +11,7 @@ def rerank_text(query: str, documents: list[str]) -> list[str]:
 
     try:
         resp = dashscope.TextReRank.call(
-            model='gte-rerank-v2',
+            model=settings.rerank_model,
             api_key=settings.dashscope_api_key,
             query=query,
             documents=documents,
@@ -21,12 +21,10 @@ def rerank_text(query: str, documents: list[str]) -> list[str]:
         if resp.status_code == HTTPStatus.OK:
             # resp.output.results 里面按得分高低排好了
             results = resp.output.results
-            return [documents[item.index] for item in results]
+            return [{"text": documents[item.index], "score": item.relevance_score} for item in results]
         else:
-            print(f"❌ Rerank 接口报错，状态码: {resp.status_code}")
-            return documents
-
+            print(f"❌ Rerank 接口报错, 状态码: {resp.status_code}")
+            return [{"text": doc, "score": 1.0} for doc in documents]
     except Exception as e:
-        # 网络超时或任何意外直接降级
-        print(f"❌ Rerank 网络异常，降级处理: {e}")
-        return documents
+        print(f"❌ Rerank 网络异常, 降级处理: {e}")
+        return [{"text": doc, "score": 1.0} for doc in documents]

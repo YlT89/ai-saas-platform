@@ -18,6 +18,7 @@ class AgentState(TypedDict):
     context: str
     answer: str
     is_relevant: bool  # 质检员打分的标记
+    rerank_score: float # 分数
 
 # 2.质检节点
 def check_relevance_node(state: AgentState):
@@ -28,7 +29,11 @@ def check_relevance_node(state: AgentState):
     if context == "知识库中暂无相关内容":
         if len(question) <= 15 and ("你好" in question or "在吗" in question):
             return {"is_relevant": True}  # 放行，让大模型去回答
-        return {"is_relevant": False}
+        # 新增：Rerank 分数前置拦截，低分直接拒答，省一次 LLM 调用
+        score = state.get("rerank_score", 1.0)  # 缺失默认 1.0，防止降级被误杀
+        if score < 0.35:
+            print(f"🚫 Rerank 低分拦截: {score:.3f} < 0.35")
+            return {"is_relevant": False}
 
     # 让大模型判断资料和问题是否相关
     prompt = f"用户的提问是：{state['question']}\n检索的资料是：{state['context']}\n请问资料里包含能回答提问的内容吗？只回答 'YES' 或 'NO'，不要废话。"
@@ -61,16 +66,18 @@ def retrieve_node(state: AgentState):
     reranked_texts = rerank_text(state["question"], doc_texts)
 
 
-    # 兼容处理：如果 reranked_texts 里面是元组就取第一个，是字符串就直接用
+    # 兼容处理：如果 reranked_texts 里面是是 [{"text": str, "score": float}]
     valid_texts = []
+    top_score = 0.0
     for t in reranked_texts[:3]:
-        if isinstance(t, tuple):
-            valid_texts.append(t[0])
-        else:
-            valid_texts.append(t)
+        valid_texts.append(t["text"])
+        top_score = max(top_score, t["score"])  # 取最高分做判断基准
 
     top_context = "\n".join(valid_texts)
-    return {"context": top_context or "知识库中暂无相关内容"}
+    return {
+        "context": top_context or "知识库中暂无相关内容",
+        "rerank_score": top_score,  # 带分回 Graph
+    }
 
 # 3. 定义直接回复节点
 def direct_reply_node(state: AgentState):

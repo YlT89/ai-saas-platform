@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # 1.引入模型
-from langchain_community.embeddings import DashScopeEmbeddings
+from core.RAG.ai_config import get_embeddings
 from core.config import settings
 from langchain_openai import ChatOpenAI
 
@@ -41,12 +41,12 @@ answer_relevancy_metric = AnswerRelevancy(
 # 初始化百炼的模型（RAGAS 测评也需要大模型和向量模型去算分）
 # 弃用 qwen-turbo，换成 DeepSeek 来做评测裁判
 llm = ChatOpenAI(
-    model="deepseek-chat",
+    model=settings.llm_model,
     api_key=settings.api_key,
-    base_url="https://api.deepseek.com",
+    base_url=settings.deepseek_base_url,
     max_retries=5 # 加个重试兜底
 )
-embeddings = DashScopeEmbeddings(model="text-embedding-v3", dashscope_api_key=settings.dashscope_api_key)
+embeddings = get_embeddings()
 
 # 1. 引入你主项目里的真实 RAG 检索逻辑 (路径你按实际改)
 from core.RAG.workflow import retrieve_node
@@ -76,7 +76,7 @@ real_answers = []
 #     ["系统采用 Redis 存储，防幻觉如果失败会返回 400 拦截。"]
 # ]
 
-gen_llm = ChatOpenAI(model="deepseek-chat", api_key=settings.api_key, base_url="https://api.deepseek.com")
+gen_llm = ChatOpenAI(model=settings.llm_model, api_key=settings.api_key, base_url=settings.deepseek_base_url)
 
 print("正在跑真实的 RAG 检索与生成...")
 for q, truth in zip(real_questions, real_ground_truths):

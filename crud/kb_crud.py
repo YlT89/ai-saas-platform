@@ -14,6 +14,13 @@ class KBCRUD(BaseCRUD[KB, KBCreate]):
             .where(KB.user_id == user_id)
         ).first()
 
+    # 按用户查列表
+    def list_by_user(self, db: Session, user_id: int) -> list[KB]:
+        return db.exec(
+            select(KB)
+            .where(KB.user_id == user_id)
+            .order_by(KB.id.desc())  # 加上倒序，最新建的库排前面
+        ).all()
 
 # 实例化，把具体的模型类传进去
 kb_crud = KBCRUD(KB)

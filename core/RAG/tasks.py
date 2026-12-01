@@ -1,10 +1,9 @@
 # 注意这个文件需要双开终端
 from core.RAG.celery_app import celery_app
-from core.config import settings
+from core.RAG.ai_config import get_embeddings, get_index_name
 
 from langchain_community.document_loaders import TextLoader, PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_redis import RedisVectorStore
 import os
 
@@ -36,17 +35,20 @@ def process_document_task(file_path: str, kb_id: int):
         texts = text_splitter.split_documents(docs)
 
         # 3、向量化入库
-        embeddings = DashScopeEmbeddings(model='text-embedding-v3', dashscope_api_key=settings.dashscope_api_key)
-        index_name = f"kb_index_{kb_id}"
+        embeddings = get_embeddings()
+        index_name = get_index_name(kb_id)
 
-        RedisVectorStore.from_documents(
-            documents=texts,
-            embedding=embeddings,
-            index_name=index_name,
+        # 先实例化
+        vector_store = RedisVectorStore(
             # 向量库固定用 0 号库，与 Celery broker（1 号库）分开
             # 强制从环境变量读取，不设死默认值，防止串台
-            redis_url = os.getenv("REDIS_URL", "redis://localhost:6380/0")
+            redis_url=os.getenv("REDIS_URL", "redis://localhost:6380/0"),
+            index_name=index_name,
+            embeddings=embeddings,
         )
+
+        # 👈 使用 add_documents，如果索引不存在它会自动建；存在就直接追加
+        vector_store.add_documents(documents=texts)
 
         texts = text_splitter.split_documents(docs)
         print(f"【DEBUG】切分出的文档块数：{len(texts)}")
