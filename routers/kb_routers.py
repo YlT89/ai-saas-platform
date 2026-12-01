@@ -84,6 +84,12 @@ def delete_document(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
+    # 1. 先验证这个知识库是不是当前用户的
+    # 注意这里用到了 kb_crud，这是你项目里现成的方法
+    kb = db.query(KB).filter(KB.id == kb_id, KB.user_id == current_user.id).first()
+    if not kb:
+        raise HTTPException(status_code=404, detail="知识库不存在或无权操作")
+
     # 1. 删 MySQL 记录
     doc = db.get(Document, doc_id)
     if not doc or doc.kb_id != kb_id:
@@ -91,19 +97,31 @@ def delete_document(
     db.delete(doc)
     db.commit()
 
-    # 2. 精准删向量
+    # 2. 精准删向量（无敌扫盲版：无视 schema，直接比对 hash 字段）
     try:
         r = redis.from_url(settings.redis_url, decode_responses=True)
         index_name = get_index_name(kb_id)
-        query = f"@doc_id:[{doc_id} {doc_id}]"
-        results = r.ft(index_name).search(query)
-        keys_to_delete = [res.id for res in results.docs]
+
+        keys_to_delete = []
+        # 遍历这个库下的所有向量 key（形如 kb_index_3:xxxxx）
+        cursor = 0
+        while True:
+            cursor, keys = r.scan(cursor=cursor, match=f"{index_name}:*", count=1000)
+            for key in keys:
+                # 直接看这条向量底层的 doc_id 是不是我们要删的
+                if r.hget(key, "doc_id") == str(doc_id):
+                    keys_to_delete.append(key)
+            if cursor == 0:
+                break
+
         if keys_to_delete:
             r.delete(*keys_to_delete)
-    except Exception as e:
-        print(f"删向量失败: {e}")
+            print(f"✅ 成功删除 {len(keys_to_delete)} 个向量块")
 
-    # 3. 终极杀招：直接调用你封装好的方法清缓存！
+    except Exception as e:
+        print(f"❌ 删向量失败: {e}")
+
+    # 3. 顺手清空缓存（防止旧答案诈尸秒回！）
     semantic_cache.clear_cache_by_kb(kb_id)
 
     return {"msg": "删除成功"}
