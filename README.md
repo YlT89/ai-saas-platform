@@ -1,4 +1,5 @@
-# 🧠 AI-SaaS-Platform (企业级 AI 知识库 SaaS 平台)
+# AI-SaaS-Platform v1.0.0 (生产级多租户 RAG 系统)
+> ⚠️ 本项目已冻结。当前版本实现了完整的核心闭环，后续进入维护模式。
 
 ![项目演示](docs/流程.gif)
 
@@ -15,6 +16,8 @@
 *   **精排与防幻觉**: 阿里百炼 **gte-rerank-v2 API** + 原生语义缓存 + LLM 质检拦截
 *   **异步任务**: Celery + Redis (处理文档解析与向量化，拒绝前端阻塞)
 *   **容器化部署**: Docker + Docker Compose (多容器一键编排、健康检查、自动重启)
+*   **大模型统一抽象**：`llm_factory` 懒加载工厂，一套代码无缝切换 DeepSeek / OpenAI / Gemini 等 Provider。
+*   **网络与代理适配**：针对国内云端环境与海外 API 隔离，提供内网安全与代理穿透方案。
 
 ## 🏗️ 项目架构概览
 

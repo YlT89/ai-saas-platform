@@ -1,0 +1,12 @@
+/* 覆盖 Vite 模板自带的样式，避免把页面挤到中间 */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}

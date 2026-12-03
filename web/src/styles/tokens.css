@@ -1,0 +1,48 @@
+/* 设计变量：只定义变量，不写任何选择器样式 */
+:root {
+  /* 背景 */
+  --bg-main: #faf9f5; /* 主背景（暖白） */
+  --bg-card: #ffffff; /* 卡片背景 */
+  --bg-sidebar: #f5f4ef; /* 侧边栏背景 */
+
+  /* 文字 */
+  --text-main: #1f1e1d; /* 主文字 */
+  --text-sub: #6b6862; /* 次要文字 */
+  --text-muted: #9a968e; /* 弱化文字 */
+
+  /* 主色（低饱和砖橙） */
+  --color-primary: #c96442;
+  --color-primary-hover: #b5573a; /* hover 深一档 */
+
+  /* 边框 */
+  --border-color: #e8e6e1;
+
+  /* 悬停背景 */
+  --bg-hover: #f0eee9;
+
+  /* 错误/危险色（错误提示、删除） */
+  --color-danger: #dc2626;
+  /* 成功提示（注册成功等） */
+  --color-success: #16a34a;
+
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  /* 间距刻度 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* 阴影 */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
+
+  /* 字体栈 */
+  --font-sans:
+    -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}

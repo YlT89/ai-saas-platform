@@ -47,20 +47,14 @@ services:
       - ./uploads:/app/uploads
     restart: always
 
-  # 3. 前端 Streamlit (假设你用的是 8501 端口)
+    # 3. 前端 React + nginx（宿主 8501 → 容器 80）
   frontend:
     build:
-      context: .
+      context: ./web
       dockerfile: Dockerfile
     container_name: saas-frontend
-    command: streamlit run frontend/ui.py --server.port 8501 --server.address 0.0.0.0 --server.fileWatcherType none
     ports:
-      - "8501:8501"
-    environment:
-      - API_BASE_URL=http://backend:8000
-      - STREAMLIT_SERVER_RUN_ON_SAVE=false
-    env_file:
-      - .env
+      - "8501:80"
     depends_on:
       - backend
     restart: always

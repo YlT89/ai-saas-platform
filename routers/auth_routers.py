@@ -8,6 +8,7 @@ from core.security import get_password_hash, verify_password, DUMMY_HASH
 from schemas.user_schemas import UserCreate
 from crud.user_crud import user_crud
 from dependencies.auth import create_token
+from models import User
 
 
 auth_router = APIRouter(prefix='/auth', tags=['登录注册'])
@@ -16,6 +17,13 @@ auth_router = APIRouter(prefix='/auth', tags=['登录注册'])
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
     if user_crud.get_by_username(db, user_in.username):
         raise HTTPException(status_code=400, detail='用户已存在')
+
+    # 2. 顺手把邮箱查重补上（新增这几行）
+    if user_in.email:
+        # 如果前端真的传了邮箱，才去查重
+        existing_email = db.query(User).filter(User.email == user_in.email).first()
+        if existing_email:
+            raise HTTPException(status_code=400, detail='该邮箱已被注册')
 
     # 统一使用 get_password_hash
     hash_pwd = get_password_hash(user_in.password)

@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 class User(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     username: str = Field(min_length=1, unique=True, index=True)
-    email: str = Field(index=True)
+    email: Optional[str] = Field(default=None, index=True, unique=True)
     hashed_password: str = Field(exclude=True)
     user_role: str = Field(default='user')
     disabled: bool = Field(default=False)

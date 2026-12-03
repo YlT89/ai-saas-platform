@@ -1,0 +1,676 @@
+/* 全局基础 */
+body {
+  margin: 0;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family:
+    -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* 主界面布局 */
+.home {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 顶部栏：左用户名，右退出按钮 */
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 24px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+}
+
+.logout-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+.logout-btn:hover {
+  background: var(--bg-hover);
+}
+
+/* 登录页 */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.login-card {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+.login-card h2 {
+  margin: 0 0 4px;
+}
+.login-card input {
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+.login-card button {
+  padding: 9px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: #fff;
+  cursor: pointer;
+}
+.login-card button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.error {
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+/* 主体：侧边栏 + 内容区并排 */
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+/* 侧边栏外壳：宽度由 JS 内联设置；收起时宽度为 0，靠 overflow 裁掉内容 */
+.sidebar {
+  display: flex;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
+  transition: width 0.2s;
+}
+.sidebar-title {
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.kb-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+}
+.kb-item {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.kb-item:hover {
+  background: var(--bg-hover);
+}
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.new-kb-btn {
+  margin-top: 12px;
+  padding: 8px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+.new-kb-btn:hover {
+  background: var(--bg-hover);
+}
+
+/* 右侧聊天区：消息列表在上，输入区在下 */
+.chat {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 消息列表：可滚动，滚动条细且淡 */
+.msg-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-5);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+
+/* 消息气泡通用样式 */
+.msg {
+  max-width: 70%;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  line-height: 1.6;
+}
+/* 用户消息：靠右，浅橙背景（由主色混白得到，tokens 里没有专用变量） */
+.msg-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--bg-card));
+}
+/* AI 消息：靠左，白色卡片 */
+.msg-ai {
+  align-self: flex-start;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-sm);
+  white-space: pre-wrap; /* 保留 AI 回复里的换行 */
+}
+
+/* 输入区：吸底，横向排列 */
+.input-bar {
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border-color);
+  background: var(--bg-main);
+}
+/* 输入框：自适应高度，最多 4 行（field-sizing 需较新的 Chromium，你的 Edge 支持） */
+.chat-input {
+  flex: 1;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  font: inherit;
+  line-height: 1.5;
+  min-height: calc(1.5em + 20px);
+  max-height: calc(1.5em * 4 + 20px);
+  overflow-y: auto;
+  resize: none;
+  field-sizing: content;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+.send-btn {
+  padding: 10px 18px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary);
+  color: #fff;
+  cursor: pointer;
+}
+.send-btn:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+.send-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* 对话错误提示 */
+.chat-error {
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-2);
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+/* 侧边栏：当前选中的知识库 */
+.kb-item-active {
+  background: var(--bg-hover);
+}
+/* 未选择知识库时的灰色提示 */
+.chat-hint {
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-2);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+/* 侧边栏：文档列表小区域 */
+.doc-section {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-color);
+  max-height: 200px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+.doc-title {
+  margin-bottom: var(--space-2);
+  color: var(--text-sub);
+  font-size: 13px;
+}
+.doc-item {
+  padding: 4px 0;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.new-kb-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.side-note {
+  margin-top: var(--space-2);
+}
+
+/* 上传按钮（隐藏原生 file 输入，用 label 当按钮） */
+.upload-area {
+  margin-top: var(--space-3);
+}
+.upload-btn {
+  display: block;
+  padding: 8px;
+  text-align: center;
+  font-size: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  cursor: pointer;
+}
+.upload-btn:hover {
+  background: var(--bg-hover);
+}
+.upload-btn-disabled,
+.upload-btn-disabled:hover {
+  background: var(--bg-card);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* 通用：左右两端对齐的一行（知识库项、文档项） */
+.row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 文字过长时省略，给右侧按钮留位置 */
+.ellipsis {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 小号文字按钮：× 和「删库」 */
+.mini-btn {
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+.mini-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--color-danger);
+}
+.mini-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* 「思考中」提示：呼吸动画 */
+.thinking {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  color: var(--text-sub);
+  font-size: 14px;
+  animation: thinking-pulse 1.2s ease-in-out infinite alternate;
+}
+.thinking-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+@keyframes thinking-pulse {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+/* 单文档行内二次确认 */
+.confirm-group {
+  display: flex;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+.confirm-group .mini-btn {
+  white-space: nowrap;
+}
+.mini-btn-danger {
+  color: var(--color-danger);
+}
+
+/* 对话模式切换 */
+.mode-switch {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  margin-bottom: var(--space-3);
+  background: var(--bg-hover);
+  border-radius: var(--radius-sm);
+}
+.mode-btn {
+  flex: 1;
+  padding: 6px 0;
+  border: none;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 13px;
+  cursor: pointer;
+}
+.mode-btn-active {
+  background: var(--bg-card);
+  color: var(--text-main);
+  box-shadow: var(--shadow-sm);
+}
+.mode-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 通用对话模式：知识库列表置灰且不可点 */
+.kb-list-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+/* ===== 侧边栏：内层固定宽度，收起过程中内容不会逐行重排 ===== */
+.sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  flex: none; /* 宽度由 JS 内联设置 */
+  box-sizing: border-box;
+  padding: var(--space-4);
+  min-height: 0;
+}
+/* 收起：宽度 0（内联设置），边框也要去掉，否则会留一条线 */
+.sidebar-collapsed {
+  border-right-width: 0;
+}
+/* 拖拽过程中关闭宽度过渡，否则宽度会跟不上鼠标 */
+.sidebar-dragging {
+  transition: none;
+}
+
+/* ===== 拖拽分隔条 ===== */
+.resizer {
+  flex-shrink: 0;
+  width: 5px;
+  margin-left: -3px; /* 压在侧边栏边框上，增大可点击范围 */
+  cursor: col-resize;
+  background: transparent;
+  z-index: 1;
+}
+.resizer:hover,
+.resizer-active {
+  background: var(--border-color);
+}
+.resizer-hidden {
+  display: none; /* 收起时不需要拖拽条 */
+}
+
+/* ===== 顶栏：左侧放「收起/展开」按钮 + 用户名 ===== */
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.toggle-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-sub);
+  cursor: pointer;
+}
+.toggle-btn:hover {
+  background: var(--bg-hover);
+}
+
+/* ===== 聊天区居中：外层满宽（滚动条、上边框在窗口边缘），里层限宽 800px ===== */
+.chat-inner {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 800px;
+  min-width: 0; /* 防止长内容把容器撑破 */
+  margin: 0 auto;
+}
+/* 消息列表的内层：纵向堆叠 + 间距（原来在 .msg-list 上） */
+.msg-list .chat-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* 输入区的内层：横向排列（原来在 .input-bar 上） */
+.input-bar .chat-inner {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.input-bar .chat-input {
+  min-width: 0; /* textarea 在 flex 里也要能被压窄 */
+}
+/* 错误/提示行：用同样的左右留白，和消息、输入框对齐 */
+.chat-notes {
+  padding: 0 var(--space-5);
+}
+.chat-notes .chat-error,
+.chat-notes .chat-hint {
+  padding: 0 0 var(--space-2);
+}
+/* 长 URL / 长单词自动换行，不撑破气泡 */
+.msg {
+  overflow-wrap: anywhere;
+}
+/* ===== 顶栏右侧：修改资料 + 退出登录并排 ===== */
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 顶栏按钮的禁用态（/me 还没返回时的「修改资料」） */
+.logout-btn:disabled,
+.logout-btn:disabled:hover {
+  background: var(--bg-card);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ===== 修改资料弹窗 ===== */
+/* 全屏遮罩：固定定位，不参与页面布局 */
+.modal-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: rgba(31, 30, 29, 0.35);
+}
+/* 弹窗卡片 */
+.modal-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+}
+/* 表单项：标签在上，输入框在下 */
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 13px;
+  color: var(--text-sub);
+}
+.modal-field input {
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 14px;
+}
+.modal-field input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+.modal-field input:disabled {
+  background: var(--bg-hover);
+}
+/* 底部按钮：靠右 */
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.modal-btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-main);
+  cursor: pointer;
+}
+.modal-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+/* 主按钮（保存）：砖橙色 */
+.modal-btn-primary {
+  border-color: transparent;
+  background: var(--color-primary);
+  color: #fff;
+}
+.modal-btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+.modal-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+/* ===== 修改资料弹窗：底部按钮行左右分开 ===== */
+.modal-actions-split {
+  justify-content: space-between;
+  align-items: center;
+}
+.modal-actions-group {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto; /* 没有左侧「注销账号」时，按钮组也保持靠右 */
+}
+/* 左下角红色小字入口 */
+.modal-link-danger {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-danger);
+  font-size: 13px;
+  cursor: pointer;
+}
+.modal-link-danger:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.modal-link-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ===== 注销账号弹窗 ===== */
+/* 警告文字：淡红底 + 红字（底色由危险色混白得到，不新增变量） */
+.modal-hint {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-danger) 8%, var(--bg-card));
+  color: var(--color-danger);
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* 红色确认按钮 */
+.modal-btn-danger {
+  border-color: transparent;
+  background: var(--color-danger);
+  color: #fff;
+}
+.modal-btn-danger:hover:not(:disabled) {
+  filter: brightness(0.92); /* hover 深一点，不用另加颜色变量 */
+}
+/* 没输对确认文字时：明显的灰色，看起来就点不了 */
+.modal-btn-danger:disabled {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  opacity: 1;
+}
+/* ===== 表单项：输入框 + 下面一行规则小字 ===== */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.field-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* 不合格：规则小字变红，输入框也红边框 */
+.field-hint-bad {
+  color: var(--color-danger);
+}
+.login-card input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+/* ===== 登录 / 注册卡片底部的切换提示和链接 ===== */
+.switch-tip {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+/* 注意要写成 .login-card .link-btn：不然会被 .login-card button 的蓝色实心样式盖住 */
+.login-card .link-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-primary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.login-card .link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.login-card .link-btn:disabled {
+  background: transparent;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ===== 注册成功后登录卡片里的绿色提示 ===== */
+.success {
+  margin: 0;
+  color: var(--color-success);
+  font-size: 13px;
+}

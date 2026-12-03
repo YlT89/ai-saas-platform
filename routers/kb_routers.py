@@ -1,16 +1,16 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request, status
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request, status, Query
 from sqlmodel import Session, select
 import shutil
 from typing import List
 import json
-import redis
+from pydantic import BaseModel
 
 from db.session import get_db
 from models.user import User
 from models.kb import KB
 from schemas.kb_schemas import KBCreate, KBPublic
-from dependencies.auth import get_current_user
+from dependencies.auth import  get_active_user
 from crud.kb_crud import kb_crud
 from schemas.chat_schemas import ChatRequest
 from core.RAG.ai_config import get_llm, prompt_template
@@ -22,9 +22,10 @@ from fastapi.responses import StreamingResponse
 from core.limiter import limiter
 from core.RAG.workflow import rag_graph
 from core.RAG.semantic_cache import SemanticCache
-from core.RAG.vector_store import drop_kb_index, get_index_name
+from core.RAG.vector_store import drop_kb_index
 from models.document import Document
-from core.config import settings
+from services.document_service import purge_document
+from crud.chat_crud import get_recent_messages
 
 semantic_cache = SemanticCache()
 
@@ -34,13 +35,42 @@ kb_router = APIRouter(prefix="/kb", tags=["知识库管理"])
 
 os.makedirs("./uploads", exist_ok=True) # 自动创建文件夹（如果不存在的话）
 
+# 响应模型
+class MessageOut(BaseModel):
+    role: str
+    content: str
+
+# 映射表（关键：把库里的 role_type 转成前端熟悉的 role）
+ROLE_MAP = {"user": "user", "human": "user", "assistant": "assistant", "ai": "assistant"}
+
+@kb_router.get("/{kb_id}/messages", response_model=list[MessageOut])
+def list_messages(
+    kb_id: int,
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user = Depends(get_active_user)
+):
+    # 1. IDOR 校验：先查库归属，防越权
+    kb = kb_crud.get_by_id_and_user(db, kb_id, current_user.id)
+    if not kb:
+        raise HTTPException(status_code=403, detail="无权访问该知识库")
+
+    # 2. 拿数据
+    msgs = get_recent_messages(db, kb_id, current_user.id, limit)
+
+    # 3. 格式转换，吐给前端
+    return [
+        {"role": ROLE_MAP.get(m.role_type, "assistant"), "content": m.content}
+        for m in msgs
+    ]
+
 # ==========================================
 # 获取当前用户的知识库列表
 # ==========================================
 @kb_router.get("/list", response_model=List[KBPublic])
 def list_kbs(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_active_user)
 ):
     # 路由只负责调 CRUD，不碰 SQL
     return kb_crud.list_by_user(db, current_user.id)
@@ -50,14 +80,14 @@ def list_kbs(
 def list_documents(
     kb_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user) # 顺手加上鉴权
+    current_user: User = Depends(get_active_user) # 顺手加上鉴权
 ):
     # 顺便验证一下是不是当前用户的库
     kb = kb_crud.get_by_id_and_user(db, kb_id, current_user.id)
     if not kb:
         raise HTTPException(status_code=404, detail="知识库不存在或无权操作")
 
-    return db.query(Document).filter(Document.kb_id == kb_id).all()
+    return kb_crud.get_documents(db, kb_id)
 
 
 # 删库
@@ -65,7 +95,7 @@ def list_documents(
 def delete_kb(
     kb_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_active_user),
 ):
     kb = kb_crud.get_by_id_and_user(db, kb_id, current_user.id)  # 归属校验，防越权删别人库
     if not kb:
@@ -82,47 +112,22 @@ def delete_document(
     kb_id: int,
     doc_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_active_user)
 ):
-    # 1. 先验证这个知识库是不是当前用户的
-    # 注意这里用到了 kb_crud，这是你项目里现成的方法
-    kb = db.query(KB).filter(KB.id == kb_id, KB.user_id == current_user.id).first()
+    # 先验证这个知识库是不是当前用户的
+    kb = kb_crud.get_by_id_and_user(db, kb_id, current_user.id)
     if not kb:
         raise HTTPException(status_code=404, detail="知识库不存在或无权操作")
 
-    # 1. 删 MySQL 记录
-    doc = db.get(Document, doc_id)
+    # 再删 MySQL 记录
+    doc = kb_crud.get_document(db, doc_id)
     if not doc or doc.kb_id != kb_id:
         raise HTTPException(status_code=404, detail="文档不存在")
     db.delete(doc)
     db.commit()
 
-    # 2. 精准删向量（无敌扫盲版：无视 schema，直接比对 hash 字段）
-    try:
-        r = redis.from_url(settings.redis_url, decode_responses=True)
-        index_name = get_index_name(kb_id)
-
-        keys_to_delete = []
-        # 遍历这个库下的所有向量 key（形如 kb_index_3:xxxxx）
-        cursor = 0
-        while True:
-            cursor, keys = r.scan(cursor=cursor, match=f"{index_name}:*", count=1000)
-            for key in keys:
-                # 直接看这条向量底层的 doc_id 是不是我们要删的
-                if r.hget(key, "doc_id") == str(doc_id):
-                    keys_to_delete.append(key)
-            if cursor == 0:
-                break
-
-        if keys_to_delete:
-            r.delete(*keys_to_delete)
-            print(f"✅ 成功删除 {len(keys_to_delete)} 个向量块")
-
-    except Exception as e:
-        print(f"❌ 删向量失败: {e}")
-
-    # 3. 顺手清空缓存（防止旧答案诈尸秒回！）
-    semantic_cache.clear_cache_by_kb(kb_id)
+    # 最后暴力清库
+    purge_document(kb_id, doc_id)
 
     return {"msg": "删除成功"}
 
@@ -134,7 +139,7 @@ def delete_document(
 def create_kb(
         kb_in: KBCreate,
         db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+        current_user: User = Depends(get_active_user)
 ):
     # 查重
     existing_kb = kb_crud.get_by_name_and_user(db, kb_in.name, current_user.id)
@@ -158,7 +163,7 @@ async def upload_kb(
         # File(...)、Field(...)、Query(...)、Body(...)，加上 ... 都代表“必填”。
 
         db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+        current_user: User = Depends(get_active_user),
 
 ):
     # 验证知识库是否属于当前用户
@@ -166,10 +171,20 @@ async def upload_kb(
     if not kb or kb.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="知识库不存在或无权限")
 
+    # 先查有没有同名文档
+    existing = kb_crud.get_by_filename(db, kb_id, file.filename)
+
+    # 如果有，先干掉它的向量、缓存和数据库记录
+    if existing:
+        purge_document(kb_id, existing.id)
+        db.delete(existing)
+        db.commit()
+        print(f"🔄 覆盖同名文档: {file.filename}")
+
     # 读取上传的文件内容
     # 1. 把文件存到本地临时目录
     os.makedirs("uploads", exist_ok=True)
-    file_path = f"uploads/{file.filename}"
+    file_path = f"uploads/{kb_id}_{file.filename}"
     with open(file_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
@@ -191,7 +206,7 @@ async def get_task_status(
         kb_id: int,
         task_id: str,
         db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user)
+        current_user: User = Depends(get_active_user)
 ):
     # 核心：先查库，确保这个知识库是当前用户的！
     kb = db.get(KB, kb_id)
@@ -219,12 +234,20 @@ async def chat_kb(
         kb_id: int,
         req: ChatRequest,
         db: Session = Depends(get_db),
-        current_user: User = Depends(get_current_user),
+        current_user: User = Depends(get_active_user),
         llm=Depends(get_llm),  # 用依赖注入拿实例
 ):
     kb = db.get(KB, kb_id)
     if not kb or kb.user_id != current_user.id:
         raise HTTPException(status_code=404, detail="知识库不存在或无权限")
+
+    db.add(ChatMessage(
+        user_id=current_user.id,
+        role_type="user",
+        content=req.question,
+        kb_id=kb_id  # RAG 模式绑库
+    ))
+    db.commit()
 
     history_records = db.exec(
         select(ChatMessage)
@@ -270,6 +293,7 @@ async def chat_kb(
             user_id=current_user.id,
             role_type="assistant",
             content="抱歉，知识库中未找到与该问题相关的内容。",
+            kb_id=kb_id,
         )
         db.add(reject_msg)
         db.commit()
@@ -305,10 +329,10 @@ async def chat_kb(
                 if content:
                     full_ai_response += content
                     yield f"data: {json.dumps({'text': content}, ensure_ascii=False)}\n\n"
-            yield "data: [DONE]\n\n"
         except Exception as e:
             yield f"data: {json.dumps({'text': f'[ERROR] {str(e)}'}, ensure_ascii=False)}\n\n"
         finally:
+            yield "data: [DONE]\n\n"
             if full_ai_response:
                 # 写缓存：把问答存入语义缓存
                 semantic_cache.set(kb_id, current_user.id, req.question, full_ai_response)
