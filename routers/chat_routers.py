@@ -89,6 +89,7 @@ async def chat_with_ai(
     history_records = db.exec(
         select(ChatMessage)
         .where(ChatMessage.user_id == current_user.id)
+        .where(ChatMessage.kb_id.is_(None))  # 只捞通用对话，隔离 RAG
         .order_by(ChatMessage.create_time.desc())
         .limit(9)
     ).all()

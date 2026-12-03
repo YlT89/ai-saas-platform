@@ -252,10 +252,10 @@ async def chat_kb(
     history_records = db.exec(
         select(ChatMessage)
         .where(ChatMessage.user_id == current_user.id)
+        .where(ChatMessage.kb_id == kb_id)  # 严格锁死当前知识库
         .order_by(ChatMessage.create_time.desc())
         .limit(4)
     ).all()
-    history_records.reverse()
 
     # 核心净化：把 SQL 对象转成纯字典，喂给 LangGraph
     history_data = [
@@ -340,7 +340,8 @@ async def chat_kb(
                 ai_msg = ChatMessage(
                     user_id=current_user.id,
                     role_type="assistant",
-                    content=full_ai_response
+                    content=full_ai_response,
+                    kb_id=kb_id  # 把AI回复也归入当前知识库
                 )
                 db.add(ai_msg)
                 db.commit()
