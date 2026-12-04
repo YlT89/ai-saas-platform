@@ -35,7 +35,7 @@ services:
       - "8000:8000"
     environment:
       - API_BASE_URL=http://backend:8000
-      - DB_URL=sqlite:////app/dev1.db  # 解决数据库路径
+      - DB_URL=sqlite:////app/data/dev1.db  # 解决数据库路径
       - REDIS_URL=redis://redis:6379/0
       - CELERY_REDIS_URL=redis://redis:6379/1
     env_file:
@@ -45,6 +45,7 @@ services:
         condition: service_healthy   # 确保 Redis 健康后才启动
     volumes:
       - ./uploads:/app/uploads
+      - ./data:/app/data
     restart: always
 
     # 3. 前端 React + nginx（宿主 8501 → 容器 80）
@@ -68,7 +69,7 @@ services:
     command: python -m celery -A core.RAG.celery_app.celery_app worker --loglevel=info
     environment:
       - PYTHONPATH=/app:/backend
-      - DB_URL=sqlite:////app/dev1.db
+      - DB_URL=sqlite:////app/data/dev1.db
       - REDIS_URL=redis://redis:6379/0           # 改回 0，向量库统一用 0
       - CELERY_REDIS_URL=redis://redis:6379/1
     env_file:
@@ -81,6 +82,7 @@ services:
     restart: always
     volumes:
       - ./uploads:/app/uploads
+      - ./data:/app/data
 
 volumes:
   redis_data:

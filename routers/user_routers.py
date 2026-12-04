@@ -9,8 +9,37 @@ from crud.user_crud import user_crud
 from core.response import ApiResp, PageData, success_resp, fail_resp
 from sqlalchemy import func
 from starlette.exceptions import HTTPException
+from models.chat import ChatMessage
+from services.document_service import semantic_cache
+from core.RAG.vector_store import drop_kb_index
+from crud.kb_crud import kb_crud
 
 user_router = APIRouter(prefix='/user', tags=['用户管理'], dependencies=[Depends(get_active_user)])
+
+def del_user(uid: int, db: Session = Depends(get_db),
+             current_user: User = Depends(get_active_user)):
+    if uid != current_user.id:
+        raise HTTPException(status_code=403, detail="无权删除他人账号")
+
+    # ① 先删聊天记录：ChatMessage.kb_id 外键指向 kb，必须先于 kb 删除
+    msgs = db.query(ChatMessage).filter(ChatMessage.user_id == uid).all()
+    for m in msgs:
+        db.delete(m)
+
+    # ② 再删每个知识库：外部资源（向量索引 / 语义缓存）→ DB 行
+    for kb in kb_crud.list_by_user(db, uid):
+        # Document.kb_id 外键指向 kb.id，必须先删文档行，否则云端 MySQL 撞 FK
+        for doc in kb_crud.get_documents(db, kb.id):
+            db.delete(doc)
+        drop_kb_index(kb.id)  # Redis 向量索引
+        semantic_cache.clear_cache_by_kb(kb.id)  # 语义缓存
+        db.delete(kb)  # MySQL / SQLite 行
+
+    # ③ 最后删用户本人，全部一次 commit（全成或全回滚）
+    db.delete(current_user)
+    db.commit()
+
+    return success_resp(msg="账号注销成功")
 
 # 获取当前用户信息，不需要分页参数
 @user_router.get("/me", response_model=ApiResp[UserPublic])

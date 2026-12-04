@@ -28,3 +28,6 @@ tests/check_db.py
 *.log
 !.env.example
 uploads/
+
+# 本地数据库与上传文件，不进版本库
+data/
