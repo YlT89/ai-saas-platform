@@ -16,28 +16,41 @@ from crud.kb_crud import kb_crud
 
 user_router = APIRouter(prefix='/user', tags=['用户管理'], dependencies=[Depends(get_active_user)])
 
-def del_user(uid: int, db: Session = Depends(get_db),
-             current_user: User = Depends(get_active_user)):
+@user_router.delete("/del/{uid}")
+def del_user(uid: int, db: Session = Depends(get_db), current_user: User = Depends(get_active_user)):
     if uid != current_user.id:
         raise HTTPException(status_code=403, detail="无权删除他人账号")
 
-    # ① 先删聊天记录：ChatMessage.kb_id 外键指向 kb，必须先于 kb 删除
-    msgs = db.query(ChatMessage).filter(ChatMessage.user_id == uid).all()
-    for m in msgs:
-        db.delete(m)
+    # 1. 先清理外部资源（Redis / 缓存），加异常捕获，就算 Redis 挂了也绝不阻碍数据库删除！
+    try:
+        for kb in kb_crud.list_by_user(db, uid):
+            drop_kb_index(kb.id)
+            semantic_cache.clear_cache_by_kb(kb.id)
+    except Exception as e:
+        print(f"⚠️ 注销时清理Redis异常，已跳过: {e}")
 
-    # ② 再删每个知识库：外部资源（向量索引 / 语义缓存）→ DB 行
-    for kb in kb_crud.list_by_user(db, uid):
-        # Document.kb_id 外键指向 kb.id，必须先删文档行，否则云端 MySQL 撞 FK
-        for doc in kb_crud.get_documents(db, kb.id):
-            db.delete(doc)
-        drop_kb_index(kb.id)  # Redis 向量索引
-        semantic_cache.clear_cache_by_kb(kb.id)  # 语义缓存
-        db.delete(kb)  # MySQL / SQLite 行
+    # 2. 硬核删库：直接走 SQL 批量删除，不走 ORM 遍历（快且不会漏）
+    try:
+        from models import ChatMessage, KB, Document
 
-    # ③ 最后删用户本人，全部一次 commit（全成或全回滚）
-    db.delete(current_user)
-    db.commit()
+        kb_ids = [kb.id for kb in kb_crud.list_by_user(db, uid)]
+
+        # 删聊天记录
+        db.query(ChatMessage).filter(ChatMessage.user_id == uid).delete(synchronize_session=False)
+
+        # 删文档 (如果有关联的库)
+        if kb_ids:
+            db.query(Document).filter(Document.kb_id.in_(kb_ids)).delete(synchronize_session=False)
+
+        # 删知识库
+        db.query(KB).filter(KB.user_id == uid).delete(synchronize_session=False)
+
+        # 删用户
+        db.delete(current_user)
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"注销清理失败: {str(e)}")
 
     return success_resp(msg="账号注销成功")
 
